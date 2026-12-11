@@ -1,0 +1,206 @@
+\documentclass{article}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{hyperref}
+\usepackage{cleveref}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue},
+  commentstyle=\color{gray},
+  stringstyle=\color{red},
+  breaklines=true,
+  showstringspaces=false
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\title{Compositional Attenuation Budget: \\ A Lean 4 Formalization of Cascaded Bounds}
+\author{Vladimir Kulanov}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+We present a rigorous formalization in Lean 4 of a compositional attenuation budget theorem. The theorem models a disturbance signal passing through three sequential stages---phononic, perceptual, and control---each imposing a local multiplicative bound. By composing these local bounds, we derive an end-to-end attenuation guarantee. The formalization is fully constructive, uses only natural-number arithmetic, and contains zero \texttt{sorry} axioms. We describe the mathematical model, the Lean 4 proof architecture, and provide instructions for verification and reproducibility via the \texttt{lake} build system. This work demonstrates how interactive theorem provers can certify compositional properties in layered system models.
+\end{abstract}
+
+\section{Introduction and Motivation}
+
+In many engineered systems, a disturbance or signal propagates through a chain of processing stages. Each stage applies a transformation that can be characterized by a gain or attenuation factor. When the stages are composed, the overall system behavior is governed by the product of the individual stage factors. Verifying that the end-to-end output remains within a prescribed budget is a fundamental problem in control theory, signal processing, and fault-tolerant design.
+
+Traditional mathematical proofs of such compositional bounds are straightforward but often rely on implicit assumptions about the algebraic structure (e.g., commutativity, associativity) and the monotonicity of multiplication. When these proofs are transcribed into software verification tools, subtle errors can arise from mismatched types, implicit coercions, or incomplete case analyses. Interactive theorem provers like Lean 4~\cite{moura2021lean} offer a solution by requiring every logical step to be explicitly justified.
+
+In this paper, we formalize a \emph{compositional attenuation budget} theorem in Lean 4. The theorem states that if a disturbance $d$ passes through a phononic stage with bound $p \leq a \cdot d$, a perceptual stage with bound $n \leq b \cdot p$, and a control stage with bound $y \leq c \cdot n$, then the final output $y$ satisfies $y \leq c \cdot (b \cdot (a \cdot d))$. The proof uses only the natural numbers $\mathbb{N}$ and the monotonicity of multiplication, making it suitable for resource-constrained or discrete-time models.
+
+\section{Mathematical Model and Definitions}
+
+We work entirely within the semiring of natural numbers $(\mathbb{N}, +, \cdot, 0, 1)$. The choice of $\mathbb{N}$ reflects the fact that disturbance magnitudes, attenuation factors, and stage outputs are non-negative integer quantities in many discrete models.
+
+\begin{definition}[Stage Bounds]
+Let $d, p, n, y, a, b, c \in \mathbb{N}$. We define three local hypotheses:
+\begin{align}
+\text{(Phononic)} &\quad p \leq a \cdot d, \label{eq:phononic} \\
+\text{(Perceptual)} &\quad n \leq b \cdot p, \label{eq:perceptual} \\
+\text{(Control)} &\quad y \leq c \cdot n. \label{eq:control}
+\end{align}
+\end{definition}
+
+The variables represent:
+\begin{itemize}
+    \item $d$: initial disturbance magnitude,
+    \item $p$: output of the phononic stage,
+    \item $n$: output of the perceptual stage,
+    \item $y$: final control output,
+    \item $a, b, c$: multiplicative bound factors for each stage.
+\end{itemize}
+
+\begin{definition}[Compositional Attenuation Budget]
+Given the local bounds~\eqref{eq:phononic}--\eqref{eq:control}, the \emph{end-to-end bound} is the inequality
+\begin{equation}\label{eq:main}
+y \leq c \cdot (b \cdot (a \cdot d)).
+\end{equation}
+\end{definition}
+
+The goal is to prove that~\eqref{eq:main} follows logically from~\eqref{eq:phononic}--\eqref{eq:control} using only the properties of natural numbers.
+
+\section{Main Theorem and Proof Sketch}
+
+\begin{theorem}[Attenuation Budget]\label{thm:main}
+For all $d, p, n, y, a, b, c \in \mathbb{N}$, if
+\begin{align*}
+p &\leq a \cdot d, \\
+n &\leq b \cdot p, \\
+y &\leq c \cdot n,
+\end{align*}
+then
+\[
+y \leq c \cdot (b \cdot (a \cdot d)).
+\]
+\end{theorem}
+
+\begin{proof}[Proof Sketch]
+The proof proceeds by chaining inequalities using the monotonicity of multiplication. Starting from the control bound $y \leq c \cdot n$, we substitute the perceptual bound $n \leq b \cdot p$:
+\[
+y \leq c \cdot n \leq c \cdot (b \cdot p).
+\]
+Next, we substitute the phononic bound $p \leq a \cdot d$:
+\[
+c \cdot (b \cdot p) \leq c \cdot (b \cdot (a \cdot d)).
+\]
+By transitivity of $\leq$, we obtain $y \leq c \cdot (b \cdot (a \cdot d))$. Each substitution step uses the lemma \texttt{Nat.mul\_le\_mul} which states that if $x \leq y$ and $z \in \mathbb{N}$, then $z \cdot x \leq z \cdot y$. The associativity of multiplication is implicitly used in the parenthesization.
+\end{proof}
+
+The formal proof in Lean 4 mirrors this reasoning exactly, using the \texttt{calc} environment to build a chain of equalities and inequalities.
+
+\section{Formalization Architecture in Lean 4}
+
+The Lean 4 formalization is contained in a single file \texttt{Proof.lean} and is structured as follows.
+
+\subsection{Namespace and Imports}
+
+We open the \texttt{Lean} namespace and declare a dedicated namespace \texttt{CompositionalAttenuation} to avoid name collisions.
+
+\begin{lstlisting}[language=lean]
+import Lean
+
+namespace CompositionalAttenuation
+\end{lstlisting}
+
+\subsection{Theorem Statement}
+
+The theorem \texttt{attenuation\_budget} takes eight natural-number arguments \texttt{d p n y a b c} and three hypotheses corresponding to the local bounds. The conclusion is the end-to-end inequality.
+
+\begin{lstlisting}[language=lean]
+theorem attenuation_budget
+    (d p n y a b c : Nat)
+    (phononic_bound : p <= a * d)
+    (perceptual_bound : n <= b * p)
+    (control_bound : y <= c * n) :
+    y <= c * (b * (a * d)) :=
+\end{lstlisting}
+
+\subsection{Proof by Calculation}
+
+The proof uses the \texttt{calc} tactic, which constructs a term of type \texttt{y $\leq$ c * (b * (a * d))} by composing smaller steps. Each step is justified by a lemma.
+
+\begin{lstlisting}[language=lean]
+  calc
+    y <= c * n := control_bound
+    _ <= c * (b * p) := Nat.mul_le_mul (Nat.le_refl c) perceptual_bound
+    _ <= c * (b * (a * d)) :=
+      Nat.mul_le_mul (Nat.le_refl c)
+        (Nat.mul_le_mul (Nat.le_refl b) phononic_bound)
+\end{lstlisting}
+
+The first step uses the \texttt{control\_bound} hypothesis directly. The second step applies \texttt{Nat.mul\_le\_mul} with left factor \texttt{c} (unchanged, via \texttt{Nat.le\_refl c}) and right factor bounded by \texttt{perceptual\_bound}. The third step again applies \texttt{Nat.mul\_le\_mul}: the outer multiplication by \texttt{c} remains unchanged, while the inner multiplication \texttt{b * p} is bounded by \texttt{b * (a * d)} using \texttt{Nat.mul\_le\_mul (Nat.le\_refl b) phononic\_bound}.
+
+\subsection{Closing the Namespace}
+
+The file ends by closing the namespace.
+
+\begin{lstlisting}[language=lean]
+end CompositionalAttenuation
+\end{lstlisting}
+
+The entire proof contains no \texttt{sorry} statements and relies only on the standard library lemma \texttt{Nat.mul\_le\_mul}, which is itself proved from the Peano axioms for natural numbers.
+
+\section{Examples and Limitations}
+
+\subsection{Concrete Example}
+Let $d = 2$, $a = 3$, $b = 2$, $c = 1$. Suppose the stages produce $p = 5$, $n = 9$, $y = 8$. We verify the hypotheses:
+\begin{itemize}
+    \item $5 \leq 3 \cdot 2 = 6$ (phononic bound holds),
+    \item $9 \leq 2 \cdot 5 = 10$ (perceptual bound holds),
+    \item $8 \leq 1 \cdot 9 = 9$ (control bound holds).
+\end{itemize}
+The theorem guarantees $y = 8 \leq 1 \cdot (2 \cdot (3 \cdot 2)) = 12$, which is satisfied.
+
+\subsection{Limitations}
+The formalization is restricted to natural numbers. This excludes negative disturbances or attenuations greater than one (amplification) that would require rational or real arithmetic. The multiplicative bounds are assumed to be exact factors; in practice, stages may have additive noise terms or nonlinear behavior. The proof also assumes a fixed, linear chain topology; extensions to branching or feedback architectures would require a more general graph-theoretic framework.
+
+\section{Verification and Reproducibility}
+
+The Lean 4 project is structured for use with the \texttt{lake} build system. To verify the proof:
+
+\begin{enumerate}
+    \item Install Lean 4 following the official instructions at \url{https://lean-lang.org/}.
+    \item Create a new Lean project or navigate to the project directory containing \texttt{Proof.lean}.
+    \item Ensure the file is listed in the \texttt{lakefile.lean} or placed in the source directory.
+    \item Run \texttt{lake build} from the terminal. The build should complete without errors.
+    \item To interactively inspect the proof, open \texttt{Proof.lean} in VS Code with the Lean 4 extension and observe that the \texttt{\#check attenuation\_budget} command reports the theorem type with no \texttt{sorry} subterms.
+\end{enumerate}
+
+The absence of \texttt{sorry} in the proof guarantees that the theorem is fully verified down to the kernel of Lean 4.
+
+\section{Conclusion}
+
+We have presented a complete Lean 4 formalization of a compositional attenuation budget theorem. The proof demonstrates how a simple chain of inequalities can be mechanically certified, providing a foundation for more complex system-level verification tasks. Future work includes extending the model to handle additive noise, real-valued coefficients, and non-linear stage transformations.
+
+\begin{thebibliography}{9}
+
+\bibitem{moura2021lean}
+Leonardo de Moura and Sebastian Ullrich.
+\newblock The Lean 4 Theorem Prover and Programming Language.
+\newblock In \emph{Automated Deduction -- CADE 28}, pages 625--635. Springer, 2021.
+
+\bibitem{avigad2017}
+Jeremy Avigad, Leonardo de Moura, and Soonho Kong.
+\newblock \emph{Theorem Proving in Lean}.
+\newblock Available at \url{https://leanprover.github.io/theorem_proving_in_lean/}, 2017.
+
+\bibitem{bertot2004}
+Yves Bertot and Pierre Cast\'eran.
+\newblock \emph{Interactive Theorem Proving and Program Development: Coq'Art: The Calculus of Inductive Constructions}.
+\newblock Springer, 2004.
+
+\end{thebibliography}
+
+\end{document}
